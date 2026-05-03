@@ -1,66 +1,54 @@
-import express from "express";
 import cors from "cors";
-import multer from "multer";
-import path from "path";
+import dotenv from "dotenv";
+import express from "express";
 import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import "./db.js";
+import adminRoutes from "./routes/admin.js";
+import authRoutes from "./routes/auth.js";
+import submissionsRoutes from "./routes/submissions.js";
+import tendersRoutes from "./routes/tenders.js";
 
-// Ensure uploads directory exists
-const uploadDir = path.join(process.cwd(), "uploads");
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir);
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, uniqueSuffix + '-' + file.originalname);
-  }
-});
-
-const upload = multer({ storage });
+dotenv.config();
 
 const app = express();
-app.use(cors());
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-// POST /process endpoint
-app.post(
-  "/process",
-  upload.fields([
-    { name: "tender", maxCount: 1 },
-    { name: "bidders", maxCount: 20 }
-  ]),
-  (req, res) => {
-    try {
-      const tenderFile = req.files["tender"]?.[0];
-      const bidderFiles = req.files["bidders"] || [];
+const uploadsRoot = path.join(__dirname, "uploads");
+const tenderUploads = path.join(uploadsRoot, "tenders");
+const bidderUploads = path.join(uploadsRoot, "bidders");
 
-      if (!tenderFile) {
-        return res.status(400).json({ message: "Missing 'tender' file." });
-      }
-
-      const tenderPath = path.relative(process.cwd(), tenderFile.path);
-      const biddersPaths = bidderFiles.map(f => path.relative(process.cwd(), f.path));
-
-      return res.json({
-        tender: tenderPath,
-        bidders: biddersPaths,
-        message: "Files uploaded successfully"
-      });
-    } catch (err) {
-      return res.status(500).json({ message: "Upload failed", error: err.message });
-    }
+[uploadsRoot, tenderUploads, bidderUploads].forEach((dirPath) => {
+  if (!fs.existsSync(dirPath)) {
+    fs.mkdirSync(dirPath, { recursive: true });
   }
-);
-
-// Basic error handler
-app.use((err, req, res, next) => {
-  res.status(500).json({ message: "Server error", error: err.message });
 });
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use("/uploads", express.static(uploadsRoot));
+
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true, python_cmd: process.env.PYTHON_CMD });
+});
+
+app.use("/api/auth", authRoutes);
+app.use("/api/tenders", tendersRoutes);
+app.use("/api/submissions", submissionsRoutes);
+app.use("/api/admin", adminRoutes);
+
+app.use((err, _req, res, _next) => {
+  if (err?.name === "MulterError") {
+    return res.status(400).json({ message: err.message });
+  }
+
+  return res.status(500).json({ message: err.message || "Server error" });
+});
+
+const port = Number(process.env.PORT || 5000);
+app.listen(port, () => {
+  console.log(`Server running on port ${port}`);
 });
