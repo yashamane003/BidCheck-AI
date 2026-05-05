@@ -1,39 +1,22 @@
-import bcrypt from "bcryptjs";
 import express from "express";
 import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
 import db from "../db.js";
 
 const router = express.Router();
 
+function getJwtSecret() {
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is missing. Add it to the project root .env file and restart the server.");
+  }
+
+  return process.env.JWT_SECRET;
+}
+
 router.post("/register", (req, res) => {
-  const { email, password, role } = req.body;
-
-  if (!email || !password || !role) {
-    return res.status(400).json({ message: "email, password and role are required" });
-  }
-
-  if (role !== "bidder") {
-    return res.status(403).json({ message: "Only bidder accounts can be registered here" });
-  }
-
-  const existingUser = db
-    .prepare("SELECT id FROM users WHERE email = ?")
-    .get(email.trim().toLowerCase());
-
-  if (existingUser) {
-    return res.status(409).json({ message: "User already exists" });
-  }
-
-  const passwordHash = bcrypt.hashSync(password, 10);
-
-  db.prepare(
-    `
-      INSERT INTO users (email, password_hash, role)
-      VALUES (?, ?, ?)
-    `
-  ).run(email.trim().toLowerCase(), passwordHash, "bidder");
-
-  return res.json({ message: "registered" });
+  return res.status(403).json({
+    message: "Self-signup is disabled. Use the fixed admin or bidder login shown on the login page.",
+  });
 });
 
 router.post("/login", (req, res) => {
@@ -58,7 +41,7 @@ router.post("/login", (req, res) => {
   }
 
   const payload = { id: user.id, email: user.email, role: user.role };
-  const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "12h" });
+  const token = jwt.sign(payload, getJwtSecret(), { expiresIn: "12h" });
 
   return res.json({
     token,

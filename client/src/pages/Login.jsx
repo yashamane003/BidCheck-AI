@@ -1,6 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
+
+const demoCredentials = [
+  { label: "Admin", email: "admin@crpf.local", password: "Admin@123" },
+  { label: "Bidder", email: "bidder@crpf.local", password: "Bidder@123" },
+];
 
 export default function Login() {
   const navigate = useNavigate();
@@ -37,8 +42,23 @@ export default function Login() {
         <p className="eyebrow">CRPF procurement division</p>
         <h1 className="page-title">Sign in to continue</h1>
         <p className="page-copy">
-          Access the tender evaluation workspace with your assigned bidder or administrator credentials.
+          Access the tender evaluation workspace with the fixed administrator or bidder login below.
         </p>
+
+        <div className="credential-panel">
+          {demoCredentials.map((credential) => (
+            <button
+              key={credential.label}
+              className="credential-card"
+              onClick={() => setForm({ email: credential.email, password: credential.password })}
+              type="button"
+            >
+              <span className="credential-card__title">{credential.label} login</span>
+              <span className="credential-card__value">{credential.email}</span>
+              <span className="credential-card__value">{credential.password}</span>
+            </button>
+          ))}
+        </div>
 
         <form className="form-stack" onSubmit={handleSubmit}>
           <label className="field">
@@ -71,10 +91,6 @@ export default function Login() {
             {loading ? "Signing in..." : "Login"}
           </button>
         </form>
-
-        <p className="auth-switch">
-          Need an account? <Link className="link" to="/signup">Sign up</Link>
-        </p>
       </div>
     </div>
   );

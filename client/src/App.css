@@ -310,6 +310,41 @@
   width: min(100%, 420px);
 }
 
+.credential-panel {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.25rem 0;
+}
+
+.credential-card {
+  background: #0a0a0a;
+  border: 1px solid #1e1e1e;
+  border-radius: 12px;
+  color: #f0f0f0;
+  cursor: pointer;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem;
+  text-align: left;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.credential-card:hover {
+  background: #171717;
+  border-color: #333333;
+  transform: translateY(-1px);
+}
+
+.credential-card__title {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.credential-card__value {
+  color: #666666;
+  font-size: 0.88rem;
+}
+
 .auth-switch {
   margin-top: 1rem;
   color: #666666;

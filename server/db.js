@@ -1,6 +1,8 @@
+import bcrypt from "bcryptjs";
 import Database from "better-sqlite3";
 import path from "path";
 import { fileURLToPath } from "url";
+import "./env.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,6 +51,37 @@ db.exec(`
     admin_override TEXT CHECK(admin_override IN ('PASS', 'FAIL') OR admin_override IS NULL)
   );
 `);
+
+function upsertDefaultUser(email, password, role) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const passwordHash = bcrypt.hashSync(password, 10);
+  const existingUser = db.prepare("SELECT id FROM users WHERE email = ?").get(normalizedEmail);
+
+  if (existingUser) {
+    db.prepare(
+      `
+        UPDATE users
+        SET password_hash = ?, role = ?
+        WHERE email = ?
+      `
+    ).run(passwordHash, role, normalizedEmail);
+    return;
+  }
+
+  db.prepare(
+    `
+      INSERT INTO users (email, password_hash, role)
+      VALUES (?, ?, ?)
+    `
+  ).run(normalizedEmail, passwordHash, role);
+}
+
+upsertDefaultUser(process.env.ADMIN_EMAIL || "admin@crpf.local", process.env.ADMIN_PASSWORD || "Admin@123", "admin");
+upsertDefaultUser(
+  process.env.BIDDER_EMAIL || "bidder@crpf.local",
+  process.env.BIDDER_PASSWORD || "Bidder@123",
+  "bidder"
+);
 
 export function parseCriteria(criteriaJson) {
   if (!criteriaJson) {

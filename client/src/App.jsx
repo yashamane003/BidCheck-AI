@@ -4,7 +4,6 @@ import AdminDashboard from "./pages/AdminDashboard";
 import Login from "./pages/Login";
 import ManualReview from "./pages/ManualReview";
 import SubmissionList from "./pages/SubmissionList";
-import Signup from "./pages/Signup";
 import UploadBid from "./pages/UploadBid";
 import UserDashboard from "./pages/UserDashboard";
 import "./App.css";
@@ -30,7 +29,6 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate replace to={getDefaultRoute()} />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
         <Route
           path="/dashboard"
           element={

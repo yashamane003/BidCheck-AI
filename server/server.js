@@ -1,16 +1,14 @@
 import cors from "cors";
-import dotenv from "dotenv";
 import express from "express";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import "./env.js";
 import "./db.js";
 import adminRoutes from "./routes/admin.js";
 import authRoutes from "./routes/auth.js";
 import submissionsRoutes from "./routes/submissions.js";
 import tendersRoutes from "./routes/tenders.js";
-
-dotenv.config();
 
 const app = express();
 const __filename = fileURLToPath(import.meta.url);
