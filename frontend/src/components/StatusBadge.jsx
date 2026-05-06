@@ -1,25 +1,19 @@
 const colorMap = {
-  ELIGIBLE: { background: "#102014", color: "#6dd38d", border: "#1f3b28" },
-  PASS: { background: "#102014", color: "#6dd38d", border: "#1f3b28" },
-  NOT_ELIGIBLE: { background: "#221111", color: "#f27b7b", border: "#3d1f1f" },
-  FAIL: { background: "#221111", color: "#f27b7b", border: "#3d1f1f" },
-  REVIEW: { background: "#231d12", color: "#f1c16b", border: "#3b3120" },
-  PENDING: { background: "#191919", color: "#9d9d9d", border: "#2c2c2c" },
+  ELIGIBLE: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  PASS: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  NOT_ELIGIBLE: "border-rose-200 bg-rose-50 text-rose-700",
+  FAIL: "border-rose-200 bg-rose-50 text-rose-700",
+  REVIEW: "border-amber-200 bg-amber-50 text-amber-700",
+  PENDING: "border-slate-200 bg-slate-100 text-slate-700",
 };
 
 export default function StatusBadge({ status }) {
-  const palette = colorMap[status] || colorMap.PENDING;
+  const normalized = String(status || "PENDING").toUpperCase();
+  const palette = colorMap[normalized] || colorMap.PENDING;
 
   return (
-    <span
-      className="status-badge"
-      style={{
-        backgroundColor: palette.background,
-        color: palette.color,
-        borderColor: palette.border,
-      }}
-    >
-      {status}
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold tracking-wide ${palette}`}>
+      {normalized.replaceAll("_", " ")}
     </span>
   );
 }

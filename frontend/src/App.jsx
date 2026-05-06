@@ -6,7 +6,6 @@ import ManualReview from "./pages/ManualReview";
 import SubmissionList from "./pages/SubmissionList";
 import UploadBid from "./pages/UploadBid";
 import UserDashboard from "./pages/UserDashboard";
-import "./App.css";
 
 function getDefaultRoute() {
   const token = localStorage.getItem("token");
@@ -29,8 +28,34 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Navigate replace to={getDefaultRoute()} />} />
         <Route path="/login" element={<Login />} />
+
+        {/* Bidder routes */}
         <Route
           path="/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={["bidder"]}>
+              <UserDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/overview"
+          element={
+            <ProtectedRoute allowedRoles={["bidder"]}>
+              <UserDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/open-tenders"
+          element={
+            <ProtectedRoute allowedRoles={["bidder"]}>
+              <UserDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/my-submissions"
           element={
             <ProtectedRoute allowedRoles={["bidder"]}>
               <UserDashboard />
@@ -45,8 +70,34 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+
+        {/* Admin routes */}
         <Route
           path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/overview"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/create-tender"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/published-tenders"
           element={
             <ProtectedRoute allowedRoles={["admin"]}>
               <AdminDashboard />

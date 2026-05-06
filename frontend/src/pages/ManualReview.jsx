@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import api from "../api/axios";
-import Navbar from "../components/Navbar";
+import DashboardLayout from "../components/layout/DashboardLayout";
 import StatusBadge from "../components/StatusBadge";
+import { Button } from "../components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
+import { Input } from "../components/ui/input";
 
 function toFileUrl(filePath) {
-  return `http://localhost:5000/${String(filePath || "").replace(/\\/g, "/")}`;
+  const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:5001";
+  return `${apiBase}/${String(filePath || "").replace(/\\/g, "/")}`;
 }
 
 export default function ManualReview() {
@@ -60,68 +64,80 @@ export default function ManualReview() {
   };
 
   return (
-    <div className="app-shell">
-      <Navbar />
-      <main className="page-layout">
-        {loading ? <p className="message">Loading submission...</p> : null}
-        {error ? <p className="message message--error">{error}</p> : null}
+    <DashboardLayout
+      eyebrow="Admin workspace"
+      title="Manual review"
+      description="Inspect and override criteria for a single submission."
+      navigation={[{ id: "manual-review", label: "Review", description: "Manual submission review" }]}
+    >
+      <div className="space-y-6">
+        {loading ? <p className="text-sm text-slate-500">Loading submission...</p> : null}
+        {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
 
         {submission ? (
           <>
-            <section className="page-header">
-              <h1 className="page-title">Manual review</h1>
-              <p className="page-copy">{submission.tender_title}</p>
+            <section className="rounded-3xl border border-slate-200 bg-white/80 p-6 shadow-sm">
+              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">Manual review</p>
+              <h1 className="mt-2 text-3xl font-extrabold tracking-[-0.04em] text-slate-900">Manual review</h1>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{submission.tender_title}</p>
             </section>
 
-            <section className="panel panel--split">
-              <div>
-                <p className="field__label">Bidder email</p>
-                <p className="page-copy">{submission.email}</p>
+            <Card>
+              <CardContent className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Bidder email</p>
+                <p className="text-sm font-medium text-slate-900">{submission.email}</p>
               </div>
-              <div>
-                <p className="field__label">Current status</p>
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Current status</p>
                 <StatusBadge status={submission.final_status} />
               </div>
-              <div>
-                <p className="field__label">Submitted at</p>
-                <p className="page-copy">{new Date(submission.submitted_at).toLocaleString()}</p>
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Submitted at</p>
+                <p className="text-sm font-medium text-slate-900">{new Date(submission.submitted_at).toLocaleString()}</p>
               </div>
-              <div>
-                <p className="field__label">Bidder file</p>
-                <a className="link" href={toFileUrl(submission.bidder_file_path)} rel="noreferrer" target="_blank">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Bidder file</p>
+                <a className="text-sm font-semibold text-blue-700 hover:text-blue-800" href={toFileUrl(submission.bidder_file_path)} rel="noreferrer" target="_blank">
                   Download submission
                 </a>
               </div>
-            </section>
+              </CardContent>
+            </Card>
 
-            {message ? <p className="message message--success">{message}</p> : null}
+            {message ? <p className="text-sm font-medium text-emerald-600">{message}</p> : null}
 
-            <section className="panel">
-              <div className="table-wrap">
-                <table className="table">
+            <Card>
+              <CardHeader>
+                <CardTitle>Criterion review</CardTitle>
+                <CardDescription>Mark uncertain criteria as pass or fail and recalculate the submission status.</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+              <div className="overflow-hidden rounded-[1.2rem] border border-slate-200 bg-white">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
                   <thead>
-                    <tr>
-                      <th>Criterion</th>
-                      <th>Value found</th>
-                      <th>Status</th>
-                      <th>Reason</th>
-                      <th>Override</th>
+                    <tr className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+                      <th className="px-5 py-3">Criterion</th>
+                      <th className="px-5 py-3">Value found</th>
+                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3">Reason</th>
+                      <th className="px-5 py-3">Override</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-slate-200 bg-white text-slate-700">
                     {submission.results.map((result) => (
-                      <tr key={result.id}>
-                        <td>{result.criterion_label}</td>
-                        <td>{result.value_found || "-"}</td>
-                        <td>
+                      <tr key={result.id} className="align-top">
+                        <td className="px-5 py-4 font-medium text-slate-900">{result.criterion_label}</td>
+                        <td className="px-5 py-4">{result.value_found || "-"}</td>
+                        <td className="px-5 py-4">
                           <StatusBadge status={result.admin_override || result.status} />
                         </td>
-                        <td>{result.reason || "-"}</td>
-                        <td>
+                        <td className="px-5 py-4">{result.reason || "-"}</td>
+                        <td className="px-5 py-4">
                           {result.status === "REVIEW" ? (
-                            <div className="override-cell">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                               <select
-                                className="input"
+                                className="flex h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 sm:w-40"
                                 onChange={(event) =>
                                   setOverrides((current) => ({
                                     ...current,
@@ -134,24 +150,24 @@ export default function ManualReview() {
                                 <option value="PASS">PASS</option>
                                 <option value="FAIL">FAIL</option>
                               </select>
-                              <button
-                                className="button button--secondary"
+                              <Button
                                 disabled={!overrides[result.id] || savingId === result.id}
                                 onClick={() => handleSave(result.id)}
                                 type="button"
+                                variant="secondary"
                               >
                                 {savingId === result.id ? "Saving..." : "Save"}
-                              </button>
+                              </Button>
                             </div>
                           ) : (
-                            <span className="muted-text">{result.admin_override || "-"}</span>
+                            <span className="text-sm text-slate-500">{result.admin_override || "-"}</span>
                           )}
                         </td>
                       </tr>
                     ))}
                     {!submission.results.length ? (
                       <tr>
-                        <td className="table__empty" colSpan="5">
+                        <td className="px-5 py-10 text-center text-slate-500" colSpan="5">
                           No criterion results are available yet for this submission.
                         </td>
                       </tr>
@@ -159,10 +175,11 @@ export default function ManualReview() {
                   </tbody>
                 </table>
               </div>
-            </section>
+              </CardContent>
+            </Card>
           </>
         ) : null}
-      </main>
-    </div>
+      </div>
+    </DashboardLayout>
   );
 }

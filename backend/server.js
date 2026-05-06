@@ -4,11 +4,12 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import "./env.js";
-import "./db.js";
+import { checkDatabaseConnection } from "./config/db.js";
 import adminRoutes from "./routes/admin.js";
 import authRoutes from "./routes/auth.js";
 import submissionsRoutes from "./routes/submissions.js";
 import tendersRoutes from "./routes/tenders.js";
+import extractionsRoutes from "./routes/extractions.js";
 
 const app = express();
 const __filename = fileURLToPath(import.meta.url);
@@ -29,14 +30,21 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(uploadsRoot));
 
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, python_cmd: process.env.PYTHON_CMD });
+app.get("/api/health", async (_req, res) => {
+  const dbStatus = await checkDatabaseConnection();
+
+  res.json({
+    ok: true,
+    python_cmd: process.env.PYTHON_CMD,
+    database: dbStatus,
+  });
 });
 
 app.use("/api/auth", authRoutes);
 app.use("/api/tenders", tendersRoutes);
 app.use("/api/submissions", submissionsRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/extractions", extractionsRoutes);
 
 app.use((err, _req, res, _next) => {
   if (err?.name === "MulterError") {
@@ -47,6 +55,19 @@ app.use((err, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 5001);
-app.listen(port, () => {
-  console.log(`Server running on port ${port}`);
-});
+
+async function startServer() {
+  const dbStatus = await checkDatabaseConnection();
+
+  if (dbStatus.connected) {
+    console.log("Database connection: OK");
+  } else {
+    console.warn(`Database connection: FAILED - ${dbStatus.error}`);
+  }
+
+  app.listen(port, () => {
+    console.log(`Server running on port ${port}`);
+  });
+}
+
+startServer();
