@@ -6,3 +6,21 @@ __pycache__/
 *.pyc
 .DS_Store
 dist/
+
+# Database files
+database.sqlite
+database.sqlite-shm
+database.sqlite-wal
+
+# Model artifacts and large binaries
+models/
+*.pt
+*.bin
+
+# Local env overrides
+.env.local
+.env.development
+.env.production
+
+# Services artifacts
+services/**/data/
