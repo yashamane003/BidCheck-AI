@@ -3,17 +3,12 @@ import { useParams } from "react-router-dom";
 import api from "../api/axios";
 import Navbar from "../components/Navbar";
 import StatusBadge from "../components/StatusBadge";
+import TenderDetailsPanel from "../components/TenderDetailsPanel";
+import { parseTenderCriteria } from "../lib/tenderPresentation";
+import { buildTenderHighlights, buildTenderSections, formatDisplayValue } from "../lib/tenderDisplay";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
-
-function formatCriteria(criteria) {
-  if (!criteria) {
-    return [];
-  }
-
-  return Array.isArray(criteria) ? criteria : Object.entries(criteria).map(([key, value]) => ({ key, value }));
-}
 
 export default function UploadBid() {
   const { tenderId } = useParams();
@@ -93,59 +88,75 @@ export default function UploadBid() {
 
         {tender ? (
           <>
-            <section className="rounded-3xl border border-slate-200 bg-white/80 p-6 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">Bid submission</p>
-              <h1 className="mt-2 text-3xl font-extrabold tracking-[-0.04em] text-slate-900">{tender.title}</h1>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{tender.description || "No description provided."}</p>
-            </section>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Bid upload</CardTitle>
-                <CardDescription>Upload the bidder document for this tender.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <form className="flex flex-col gap-3 sm:flex-row sm:items-center" onSubmit={handleSubmit}>
-                  <Input onChange={(event) => setFile(event.target.files?.[0] || null)} type="file" required />
-                  <Button disabled={submitting} type="submit">
-                    {submitting ? "Submitting..." : "Submit bid"}
-                  </Button>
-                </form>
-                {statusMessage ? <p className="text-sm font-medium text-emerald-600">{statusMessage}</p> : null}
-                {latestSubmission ? (
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Latest status</span>
-                    <StatusBadge status={latestSubmission.final_status} />
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Tender criteria</CardTitle>
-                <CardDescription>Reference the extracted eligibility requirements before submitting.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {formatCriteria(tender.criteria_json).length ? (
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="space-y-5">
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">Bid submission</p>
+                  <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-slate-900 sm:text-4xl line-clamp-2">{tender.title}</h1>
+                  <p className="max-w-4xl text-sm leading-6 text-slate-600 line-clamp-3">{tender.description || "No description provided."}</p>
+                </div>
                 <div className="grid gap-3">
-                  {formatCriteria(tender.criteria_json).map((criterion, index) => (
-                    <div className="flex items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4" key={criterion.key || index}>
-                      <span className="text-sm font-semibold text-slate-900">{criterion.key || criterion.label || `Criterion ${index + 1}`}</span>
-                      <span className="text-right text-sm text-slate-600">
-                        {typeof criterion.value === "string" ? criterion.value : JSON.stringify(criterion.value)}
-                      </span>
+                  {buildTenderHighlights(parseTenderCriteria(tender.criteria_json) || tender).map((item) => (
+                    <div key={item.label} className="grid w-full grid-cols-[minmax(11rem,0.26fr)_minmax(0,1fr)] items-stretch gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm">
+                      <div className="flex items-center text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-slate-500">
+                        {item.label}
+                      </div>
+                      <div className="min-w-0 rounded-xl bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-800 break-words">
+                        {formatDisplayValue(item.value) || "Not provided"}
+                      </div>
                     </div>
                   ))}
                 </div>
-              ) : (
-                <p className="text-sm text-slate-500">Criteria are not yet populated for this tender.</p>
-              )}
-              </CardContent>
-            </Card>
+              </div>
+            </section>
+
+            <div className="space-y-6">
+              <Card className="h-fit border-slate-200 bg-white shadow-sm">
+                <CardHeader>
+                  <CardTitle>Tender details</CardTitle>
+                  <CardDescription>Read the extracted requirements in a clean format before uploading.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <TenderDetailsPanel
+                    sections={buildTenderSections(parseTenderCriteria(tender.criteria_json) || tender)}
+                    emptyMessage="No structured tender details have been published yet."
+                    collapsed
+                    initialItemsPerSection={3}
+                  />
+                </CardContent>
+              </Card>
+
+              <Card className="h-fit border-slate-200 bg-white shadow-sm">
+                <CardHeader>
+                  <CardTitle>Bid upload</CardTitle>
+                  <CardDescription>Upload your bid document after reviewing tender details above.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <form className="space-y-3" onSubmit={handleSubmit}>
+                    <label className="block space-y-2">
+                      <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Bid document</span>
+                      <Input onChange={(event) => setFile(event.target.files?.[0] || null)} type="file" required />
+                    </label>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                      <Button disabled={submitting} type="submit">
+                        {submitting ? "Submitting..." : "Submit bid"}
+                      </Button>
+                      {file ? <p className="text-sm text-slate-600">Selected: <span className="font-medium text-slate-900">{file.name}</span></p> : null}
+                    </div>
+                  </form>
+                  {statusMessage ? <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{statusMessage}</p> : null}
+                  {latestSubmission ? (
+                    <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                      <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Latest status</span>
+                      <StatusBadge status={latestSubmission.final_status} />
+                    </div>
+                  ) : null}
+                </CardContent>
+              </Card>
+            </div>
 
             {latestSubmission?.results?.length ? (
-              <Card>
+              <Card className="border-slate-200 bg-white shadow-sm">
                 <CardHeader>
                   <CardTitle>Criterion breakdown</CardTitle>
                   <CardDescription>Review each evaluated criterion and supporting evidence status.</CardDescription>
@@ -165,7 +176,7 @@ export default function UploadBid() {
                       {latestSubmission.results.map((result) => (
                         <tr key={result.id} className="align-top">
                           <td className="px-5 py-4 font-medium text-slate-900">{result.criterion_label}</td>
-                          <td className="px-5 py-4">{result.value_found || "-"}</td>
+                          <td className="px-5 py-4">{formatDisplayValue(result.value_found) || "-"}</td>
                           <td className="px-5 py-4">
                             <StatusBadge status={result.admin_override || result.status} />
                           </td>

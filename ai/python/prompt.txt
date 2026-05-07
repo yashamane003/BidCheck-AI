@@ -1,0 +1,225 @@
+You are a tender document parser. Read the attached PDF carefully and extract ONLY the values listed below.
+
+STRICT RULES:
+- Never copy raw sentence fragments or partial lines from the PDF
+- Never include clause numbers (like "vi)", "2.2", "3.1") in output values
+- Never use "..." or trailing text like "may be deposited in the form of Crossed"
+- Always write COMPLETE and CLEAN values
+- If a field has multiple items, return as a JSON array
+- If a field is not found, return null
+
+Extract EXACTLY these fields:
+
+FIELD 1 → "title"
+Rule: The main heading of the document only.
+Correct output example: "NOTICE INVITING TENDER"
+
+FIELD 2 → "organization"
+Rule: Full official name of the issuing organization.
+Correct output example: "NHPC Limited (A Government of India Enterprise), Contracts Division, Loktak Project"
+
+FIELD 3 → "reference_no"
+Rule: The tender reference number only. No dates, no extra text.
+Correct output example: "NH-LPS-CDIV/27/2026-CIVIL/1104"
+
+FIELD 4 → "tender_id"
+Rule: The system-generated Tender ID number only.
+Correct output example: "2026_NHPC_906594_1"
+
+FIELD 5 → "nit_number"
+Rule: The NIT serial number only.
+Correct output example: "1104 (O)"
+
+FIELD 6 → "issue_date"
+Rule: Date the tender was published. Format: DD.MM.YYYY
+Correct output example: "29.04.2026"
+
+FIELD 7 → "description"
+Rule: Write ONE clean paragraph combining:
+  - Name of issuing organization
+  - Exact name/scope of work to be done
+  - Location of work
+  - Mode of bidding
+  - Any reservation/restriction on who can bid
+Do NOT copy table rows. Write in plain English.
+Correct output example:
+"NHPC Limited invites bids for Repair and Painting of Hospital and Boundary Wall including other development work at Head Quarter of CRPF 32 BN under Loktak Power Station, Manipur. Bids are invited through Domestic Competitive Bidding via e-Procurement System in Single Stage Two Part format. This tender is reserved for local residents of Churachandpur, Bishnupur, and Kakching districts of Manipur and Project Affected Families (PAFs) of Loktak Project."
+
+FIELD 8 → "location"
+Rule: Full address of the work site.
+Correct output example:
+"Loktak Power Station, PO: Loktak, Komkeirap, Distt-Churachandpur, Manipur-795124"
+
+FIELD 9 → "deadline"
+Rule: Extract ALL dates as separate sub-fields.
+Each value must be a complete date + time string.
+Do NOT put the validity period as the deadline.
+Sub-fields to extract:
+  - publishing_date
+  - document_download_start
+  - bid_submission_start
+  - bid_submission_closing      ← THIS IS THE PRIMARY DEADLINE
+  - offline_submission_closing
+  - technical_bid_opening
+  - price_bid_opening
+  - bid_validity_period         ← number of days, NOT a date
+  - completion_period           ← duration of work, NOT a date
+  - pre_bid_meeting
+
+Correct output example:
+{
+  "publishing_date": "29.04.2026, 17:00 Hrs",
+  "document_download_start": "29.04.2026, 17:30 Hrs",
+  "bid_submission_start": "29.04.2026, 17:30 Hrs",
+  "bid_submission_closing": "20.05.2026, 17:00 Hrs",
+  "offline_submission_closing": "23.05.2026, 16:00 Hrs",
+  "technical_bid_opening": "25.05.2026, 11:00 Hrs",
+  "price_bid_opening": "To be intimated later",
+  "bid_validity_period": "120 days from last date of online bid submission",
+  "completion_period": "03 (Three) Months from date of Letter of Award",
+  "pre_bid_meeting": "N.A."
+}
+
+FIELD 10 → "budget"
+Rule: Extract each amount as a SEPARATE field.
+Do NOT include payment instructions in the amount field.
+Sub-fields:
+  - estimated_cost        ← total value of the work
+  - bid_security_EMD      ← earnest money deposit amount only
+  - cost_of_bid_document  ← document fee amount only
+  - payment_in_favour_of  ← name on the DD/cheque
+  - payment_bank          ← bank name, branch, code
+
+Correct output example:
+{
+  "estimated_cost": "Rs. 38,87,092/-",
+  "bid_security_EMD": "Rs. 78,000/-",
+  "cost_of_bid_document": "Rs. 590/-",
+  "payment_in_favour_of": "NHPC Limited",
+  "payment_bank": "State Bank of India, Loktak HEPA Branch, Code-05329"
+}
+
+FIELD 11 → "required_documents"
+Rule: List EVERY document name.
+Each item must be a complete document name — NOT a page excerpt or clause number.
+Correct output example:
+[
+  "Domicile Certificate OR Project Affected Family (PAF) Certificate",
+  "Crossed Demand Draft of Rs. 590/- for bid document fee",
+  "Bid Security of Rs. 78,000/- via DD / Bank Guarantee / Insurance Surety Bond",
+  "PAN Card copy",
+  "GST Registration Certificate",
+  "EPF Registration Certificate",
+  "ESIC Registration Certificate",
+  "CA Certificate with UDIN showing Annual Construction Turnover (Form-4, Section-III)",
+  "Work Experience Certificates from Engineer-in-Charge (Form-3, Section-III)",
+  "TDS Certificate / Form 26AS / AIS for private organization works",
+  "Written Power of Attorney for bid signatory",
+  "Integrity Pact on plain paper (Form-7, Section-III)",
+  "Self-Declaration for banning/blacklisting (Form-6, Section-III)",
+  "Declaration of correctness of bid information (Form-5, Section-III)",
+  "Make in India Local Content Undertaking (Class-I Supplier)",
+  "Construction Methodology (Schedule-G)",
+  "Construction Programme (Schedule-E)",
+  "Equipment Planning and Deployment (Schedule-F)"
+]
+
+FIELD 12 → "eligibility_requirements"
+Rule: Each item = one complete eligibility condition.
+No clause numbers. No partial sentences.
+Correct output example:
+[
+  "Bidder must be a local resident of Churachandpur, Bishnupur, or Kakching district in Manipur, OR a Project Affected Family (PAF) of Loktak Project, Manipur",
+  "Bidder must be an incorporated legal entity that is legally and financially autonomous",
+  "Bidder must qualify as a Class-I Local Supplier under the Public Procurement Make in India Order 2017 (DPIIT)",
+  "Bidder must not be blacklisted, banned, delisted, or debarred at the time of bid submission",
+  "Bidder must not have had any contract terminated for unsatisfactory performance within the ineligibility period",
+  "Bidder must not be subject to any active insolvency resolution process under IBC 2016",
+  "Bidder must sign the Integrity Pact before submitting the bid",
+  "Only Sole Bidders are eligible — JV or Consortium not permitted",
+  "Same entity cannot be awarded more than 4 works at a time from this project"
+]
+
+FIELD 13 → "evaluation_criteria"
+Rule: Write each criterion as a complete, standalone statement.
+Include calculated rupee amounts where percentages are given.
+Correct output example:
+[
+  "Annual Construction Turnover in any one of the last 3 years must be at least Rs. 38,87,092/-",
+  "Option A: One similar civil work of value at least Rs. 31,09,674/- (80% of estimated cost) completed in the last 7 years",
+  "Option B: Two similar civil works each of value at least Rs. 19,43,546/- (50% of estimated cost) completed in last 7 years",
+  "Option C: Three similar civil works each of value at least Rs. 15,54,837/- (40% of estimated cost) completed in last 7 years",
+  "Work values to be escalated at 7% per annum simple rate from completion date to bid opening date",
+  "Similar work means Any Civil Works",
+  "Start-ups under GSR 127(E) dated 19.02.2019 are exempt from turnover and experience criteria"
+]
+
+FIELD 14 → "contact_info"
+Rule: Extract all contact details into clean sub-fields.
+Sub-fields:
+  - authority_name_designation
+  - department
+  - address
+  - email
+  - contact_person_name
+  - contact_person_designation
+  - submission_addresses (array)
+  - tender_portal_url
+  - organization_website
+  - registered_office
+  - CIN
+
+Return ONLY this JSON structure. Fill every field.
+If a field is truly not present in the document, write null.
+Do NOT copy raw sentence fragments — write complete, clean extracted values.
+
+{
+  "title": "...",
+  "organization": "...",
+  "reference_no": "...",
+  "tender_id": "...",
+  "nit_number": "...",
+  "issue_date": "...",
+  "description": "...",
+  "location": "...",
+  "deadline": {
+    "publishing_date": "...",
+    "document_download_start": "...",
+    "bid_submission_start": "...",
+    "bid_submission_closing": "...",
+    "offline_submission_closing": "...",
+    "technical_bid_opening": "...",
+    "price_bid_opening": "...",
+    "bid_validity_period": "...",
+    "completion_period": "...",
+    "pre_bid_meeting": "..."
+  },
+  "budget": {
+    "estimated_cost": "...",
+    "bid_security_EMD": "...",
+    "cost_of_bid_document": "...",
+    "payment_in_favour_of": "...",
+    "payment_bank": "..."
+  },
+  "required_documents": ["...", "..."],
+  "eligibility_requirements": ["...", "..."],
+  "evaluation_criteria": ["...", "..."],
+  "contact_info": {
+    "authority_name_designation": "...",
+    "department": "...",
+    "address": "...",
+    "email": "...",
+    "contact_person_name": "...",
+    "contact_person_designation": "...",
+    "submission_addresses": ["..."],
+    "tender_portal_url": "...",
+    "organization_website": "...",
+    "registered_office": "...",
+    "CIN": "..."
+  }
+}
+
+Now extract from the PDF text below.
+
+PDF TEXT:
+{{TENDER_TEXT}}

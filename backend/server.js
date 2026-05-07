@@ -5,6 +5,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import "./env.js";
 import { checkDatabaseConnection } from "./config/db.js";
+import { initExtractionQueue } from "./queues/extractionQueue.js";
+import "./workers/extractionWorker.js"; // Initialize extraction worker
 import adminRoutes from "./routes/admin.js";
 import authRoutes from "./routes/auth.js";
 import submissionsRoutes from "./routes/submissions.js";
@@ -64,6 +66,10 @@ async function startServer() {
   } else {
     console.warn(`Database connection: FAILED - ${dbStatus.error}`);
   }
+
+  // Initialize extraction queue
+  initExtractionQueue();
+  console.log("Extraction queue initialized");
 
   app.listen(port, () => {
     console.log(`Server running on port ${port}`);

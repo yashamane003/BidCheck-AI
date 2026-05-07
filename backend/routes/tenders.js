@@ -1,6 +1,10 @@
 import express from "express";
 import { create, deleteTender, getById, list } from "../controllers/tenderController.js";
-import { extractUploadedTenderDetails } from "../controllers/extractionController.js";
+import {
+  extractUploadedTenderDetails,
+  getExtractionStatus,
+  approveTenderDetails,
+} from "../controllers/extractionController.js";
 import verifyToken from "../middleware/verifyToken.js";
 import requireAdmin from "../middleware/requireAdmin.js";
 import { attachTenderRelativePath, tenderUpload } from "../middleware/uploadTender.js";
@@ -22,6 +26,22 @@ router.post(
   requireAdmin,
   tenderUpload.single("file"),
   extractUploadedTenderDetails
+);
+
+// Check extraction job status
+router.get(
+  "/extraction/status/:jobId",
+  verifyToken,
+  requireAdmin,
+  getExtractionStatus
+);
+
+// Approve and save extracted details
+router.post(
+  "/:tenderId/approve-extraction",
+  verifyToken,
+  requireAdmin,
+  approveTenderDetails
 );
 
 router.delete("/:id", verifyToken, requireAdmin, deleteTender);

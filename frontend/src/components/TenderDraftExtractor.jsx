@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import api from "../api/axios";
+import TenderDetailsPanel from "./TenderDetailsPanel";
+import { buildTenderSections } from "../lib/tenderDisplay";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
 import { Input } from "./ui/input";
@@ -7,9 +9,82 @@ import { Input } from "./ui/input";
 export default function TenderDraftExtractor({ onExtracted }) {
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [extracting, setExtracting] = useState(false);
   const [error, setError] = useState("");
   const [extractedDetails, setExtractedDetails] = useState(null);
-  const [showRawText, setShowRawText] = useState(false);
+  const [extractionProgress, setExtractionProgress] = useState(0);
+  const [extractionLogs, setExtractionLogs] = useState([]);
+  const [jobId, setJobId] = useState(null);
+  const pollIntervalRef = useRef(null);
+
+  // Poll for extraction status
+  const pollExtractionStatus = async (jId) => {
+    if (!jId) return;
+
+    try {
+      const { data } = await api.get(`/api/extractions/job/${jId}`);
+
+      if (data.status === "completed") {
+        setExtractedDetails(data.extractedDetails);
+        setExtractionProgress(100);
+        setExtracting(false);
+        setJobId(null);
+
+        if (onExtracted) {
+          onExtracted(data.extractedDetails, file);
+        }
+
+        // Clear polling
+        if (pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
+      } else if (data.status === "failed") {
+        setError(data.error || "Extraction failed");
+        setExtracting(false);
+        setJobId(null);
+
+        // Clear polling
+        if (pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
+      } else if (data.status === "processing") {
+        const progress = data.progress || 0;
+        setExtractionProgress(progress);
+        
+        // Build status message
+        let statusMsg = `Processing... ${progress}%`;
+        if (data.currentPage && data.pageCount) {
+          statusMsg = `OCR: Page ${data.currentPage}/${data.pageCount} (${progress}%)`;
+        } else if (progress < 70) {
+          statusMsg = `Extracting text with OCR... ${progress}%`;
+        } else if (progress < 100) {
+          statusMsg = `Processing with AI... ${progress}%`;
+        }
+        
+        setExtractionLogs([statusMsg]);
+      }
+    } catch (err) {
+      console.error("Failed to check extraction status:", err);
+    }
+  };
+
+  // Start polling when job is submitted
+  useEffect(() => {
+    if (jobId && extracting) {
+      // Poll immediately and then every 2 seconds
+      pollExtractionStatus(jobId);
+      pollIntervalRef.current = setInterval(() => pollExtractionStatus(jobId), 2000);
+
+      return () => {
+        if (pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
+      };
+    }
+  }, [jobId, extracting]);
 
   const handleExtract = async () => {
     if (!file) {
@@ -19,6 +94,9 @@ export default function TenderDraftExtractor({ onExtracted }) {
 
     setError("");
     setLoading(true);
+    setExtracting(true);
+    setExtractionProgress(0);
+    setExtractionLogs([]);
 
     try {
       const formData = new FormData();
@@ -28,13 +106,27 @@ export default function TenderDraftExtractor({ onExtracted }) {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
-      setExtractedDetails(data.extractedDetails);
+      if (data.status === "completed" && data.extractedDetails) {
+        setExtractedDetails(data.extractedDetails);
+        setExtractionProgress(100);
+        setExtracting(false);
+        setJobId(null);
 
-      if (onExtracted) {
-        onExtracted(data.extractedDetails, file);
+        if (onExtracted) {
+          onExtracted(data.extractedDetails, file);
+        }
+
+        setExtractionLogs(["Extraction completed locally without Redis queue."]);
+        return;
       }
+
+      // Got job ID, now start polling
+      setJobId(data.jobId);
+      setExtractionLogs([`Extraction queued (Job ID: ${data.jobId})`]);
     } catch (requestError) {
-      setError(requestError.response?.data?.message || "Failed to extract tender details");
+      setError(requestError.response?.data?.message || "Failed to start extraction");
+      setExtracting(false);
+      setLoading(false);
     } finally {
       setLoading(false);
     }
@@ -57,59 +149,59 @@ export default function TenderDraftExtractor({ onExtracted }) {
               setFile(selectedFile);
               setExtractedDetails(null);
               setError("");
+              setExtractionProgress(0);
+              setExtractionLogs([]);
             }}
+            disabled={extracting}
           />
         </label>
 
         {file ? <p className="text-sm text-slate-600">Selected file: {file.name}</p> : null}
         {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
 
-        <Button onClick={handleExtract} disabled={loading || !file} type="button">
-          {loading ? "Extracting..." : "Extract details"}
+        <Button onClick={handleExtract} disabled={loading || !file || extracting} type="button">
+          {loading ? "Queuing..." : extracting ? "Extracting..." : "Extract details"}
         </Button>
 
-        {extractedDetails ? (
+        {/* Extraction Progress */}
+        {extracting && (
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-            <h4 className="text-sm font-semibold text-slate-900">Preview</h4>
-            <div className="space-y-2 text-sm text-slate-700">
-              {extractedDetails.title ? <p><span className="font-semibold">Title:</span> {extractedDetails.title}</p> : null}
-              {extractedDetails.summary ? <p><span className="font-semibold">Summary:</span> {extractedDetails.summary}</p> : null}
-              {extractedDetails.organization ? <p><span className="font-semibold">Organization:</span> {extractedDetails.organization}</p> : null}
-              {extractedDetails.reference_no ? <p><span className="font-semibold">Reference No:</span> {extractedDetails.reference_no}</p> : null}
-              {extractedDetails.tender_id ? <p><span className="font-semibold">Tender ID:</span> {extractedDetails.tender_id}</p> : null}
-              {extractedDetails.description ? <p><span className="font-semibold">Description:</span> {extractedDetails.description}</p> : null}
-              {extractedDetails.deadline ? <p><span className="font-semibold">Deadline:</span> {extractedDetails.deadline}</p> : null}
-              {extractedDetails.budget ? <p><span className="font-semibold">Budget:</span> {extractedDetails.budget}</p> : null}
-              {extractedDetails.emd ? <p><span className="font-semibold">EMD:</span> {extractedDetails.emd}</p> : null}
-              {extractedDetails.location ? <p><span className="font-semibold">Location:</span> {extractedDetails.location}</p> : null}
-              {extractedDetails.eligibility_requirements?.length ? (
-                <p><span className="font-semibold">Eligibility:</span> {extractedDetails.eligibility_requirements.join(" | ")}</p>
-              ) : null}
-              {extractedDetails.required_documents?.length ? (
-                <p><span className="font-semibold">Documents:</span> {extractedDetails.required_documents.join(" | ")}</p>
-              ) : null}
-              {extractedDetails.full_text_preview ? (
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500 hover:text-slate-700"
-                    onClick={() => setShowRawText((current) => !current)}
-                  >
-                    {showRawText ? "Hide raw OCR text" : "Show raw OCR text"}
-                  </button>
-                  {showRawText ? (
-                    <div className="mt-2">
-                      <p className="font-semibold text-slate-900">Text preview</p>
-                      <p className="mt-1 whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600">
-                        {extractedDetails.full_text_preview}
-                      </p>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
+            <h4 className="text-sm font-semibold text-slate-900">Extraction in Progress</h4>
+
+            {/* Progress bar */}
+            <div className="space-y-1">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-medium text-slate-600">Progress</span>
+                <span className="text-xs font-semibold text-slate-900">{extractionProgress}%</span>
+              </div>
+              <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-blue-600 transition-all duration-300"
+                  style={{ width: `${extractionProgress}%` }}
+                />
+              </div>
             </div>
+
+            {/* Status logs */}
+            {extractionLogs.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-slate-600">Status</p>
+                <div className="text-xs space-y-1 text-slate-600 max-h-24 overflow-y-auto">
+                  {extractionLogs.map((log, idx) => (
+                    <div key={idx} className="text-xs text-slate-600">
+                      • {log}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <p className="text-xs text-slate-500 italic">This typically takes 15-45 seconds depending on PDF size and complexity.</p>
           </div>
-        ) : null}
+        )}
+
+        {/* Extracted Details Preview */}
+        {extractedDetails && !extracting ? <TenderDetailsPanel sections={buildTenderSections(extractedDetails)} /> : null}
       </CardContent>
     </Card>
   );

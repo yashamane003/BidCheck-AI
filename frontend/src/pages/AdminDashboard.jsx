@@ -4,15 +4,16 @@ import api from "../api/axios";
 import DashboardLayout from "../components/layout/DashboardLayout";
 import TenderDraftExtractor from "../components/TenderDraftExtractor";
 import TenderExtraction from "../components/TenderExtraction";
+import { parseTenderCriteria } from "../lib/tenderPresentation";
+import { buildTenderHighlights, formatDisplayValue } from "../lib/tenderDisplay";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
-import { Textarea } from "../components/ui/textarea";
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const [tenders, setTenders] = useState([]);
-  const [form, setForm] = useState({ title: "", description: "", file: null, criteria_json: "" });
+  const [form, setForm] = useState({ title: "", description: "", file: null, criteriaData: null });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -69,8 +70,8 @@ export default function AdminDashboard() {
     formData.append("title", form.title);
     formData.append("description", form.description);
     formData.append("file", form.file);
-    if (form.criteria_json) {
-      formData.append("criteria_json", form.criteria_json);
+    if (form.criteriaData) {
+      formData.append("criteria_json", JSON.stringify(form.criteriaData));
     }
 
     try {
@@ -79,7 +80,7 @@ export default function AdminDashboard() {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setSuccess("Tender created successfully.");
-      setForm({ title: "", description: "", file: null, criteria_json: "" });
+      setForm({ title: "", description: "", file: null, criteriaData: null });
       await loadTenders();
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Failed to create tender");
@@ -108,7 +109,7 @@ export default function AdminDashboard() {
       title: criteria.title || current.title,
       description: criteria.description || current.description,
       file,
-      criteria_json: JSON.stringify(criteria, null, 2),
+      criteriaData: criteria,
     }));
   };
 
@@ -212,10 +213,19 @@ export default function AdminDashboard() {
                 )}
               </div>
 
-              <label className="space-y-2">
-                <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Extracted criteria JSON</span>
-                <Textarea name="criteria_json" onChange={handleChange} rows="8" value={form.criteria_json} />
-              </label>
+              {form.criteriaData ? (
+                <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4">
+                  <div className="text-xs font-semibold uppercase tracking-[0.08em] text-blue-700">Structured extraction ready</div>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {buildTenderHighlights(form.criteriaData).map((item) => (
+                      <div key={item.label} className="rounded-2xl border border-blue-100 bg-white p-3">
+                        <div className="text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-slate-500">{item.label}</div>
+                        <div className="mt-1 text-sm font-medium leading-6 text-slate-900">{formatDisplayValue(item.value)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
 
               {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
               {success ? <p className="text-sm font-medium text-emerald-600">{success}</p> : null}
@@ -258,13 +268,29 @@ export default function AdminDashboard() {
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {tenders.map((tender) => (
-            <Card key={tender.id} className="flex h-full flex-col justify-between">
-              <CardHeader>
-                <CardTitle>{tender.title}</CardTitle>
-                <CardDescription>{tender.description || "No description provided."}</CardDescription>
+            <Card key={tender.id} className="flex h-full flex-col justify-between border-slate-200 bg-white shadow-sm min-h-[220px]">
+              <CardHeader className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <CardTitle className="text-lg leading-tight text-slate-900 line-clamp-2">{tender.title}</CardTitle>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                    ID {tender.id}
+                  </span>
+                </div>
+                <CardDescription className="line-clamp-3">{tender.description || "No description provided."}</CardDescription>
               </CardHeader>
-              <CardContent>
-                <p className="mb-4 text-sm text-slate-500">Total submissions: {tender.submission_count}</p>
+              <CardContent className="space-y-4">
+                <div className="grid gap-2 text-sm text-slate-600">
+                  <div className="flex items-center justify-between gap-4 rounded-2xl bg-slate-50 px-3 py-2">
+                    <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Submissions</span>
+                    <span className="font-semibold text-slate-900">{tender.submission_count || 0}</span>
+                  </div>
+                  {buildTenderHighlights(parseTenderCriteria(tender.criteria_json) || tender).slice(0, 3).map((item) => (
+                    <div key={item.label} className="flex items-start justify-between gap-4 rounded-2xl bg-slate-50 px-3 py-2">
+                      <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{item.label}</span>
+                      <span className="max-w-[60%] text-right text-sm font-medium leading-6 text-slate-900">{formatDisplayValue(item.value)}</span>
+                    </div>
+                  ))}
+                </div>
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => navigate(`/admin/tenders/${tender.id}`)} type="button" variant="secondary">
                     View submissions

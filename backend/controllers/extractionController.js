@@ -3,11 +3,13 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { supabase } from "../config/db.js";
+import { extractionQueue, isQueueAvailable } from "../queues/extractionQueue.js";
+import { runPythonExtraction } from "../workers/extractionWorker.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * Extract tender details from uploaded PDF using Python script
+ * Extract tender details from uploaded PDF using async job queue
  */
 export async function extractTenderDetails(req, res) {
   try {
@@ -36,15 +38,39 @@ export async function extractTenderDetails(req, res) {
     const uploadDir = path.join(process.cwd(), "uploads", "tenders");
     const filePath = path.join(uploadDir, tender.tender_file_path);
 
-    // Call Python extraction script
-    const pythonPath = path.join(__dirname, "../..", "ai/python/tender_parser.py");
-    const extractedDetails = await runPythonExtraction(pythonPath, filePath);
+    if (!isQueueAvailable) {
+      const pythonPath = path.join(process.cwd(), "../ai/python/tender_parser.py");
+      const extractedDetails = await runPythonExtraction(pythonPath, filePath, 0);
+
+      return res.json({
+        message: "Extraction completed",
+        jobId: null,
+        tenderId,
+        tenderTitle: tender.title,
+        status: "completed",
+        extractedDetails,
+      });
+    }
+
+    // Queue extraction job instead of running sync
+    const job = await extractionQueue.add(
+      {
+        tenderId,
+        filePath,
+        filename: tender.tender_file_path,
+        isTempFile: false,
+      },
+      {
+        jobId: `tender-${tenderId}`,
+      }
+    );
 
     return res.json({
+      message: "Extraction started",
+      jobId: job.id,
       tenderId,
       tenderTitle: tender.title,
-      extractedDetails,
-      status: "preview", // Not yet saved
+      status: "processing",
     });
   } catch (error) {
     console.error("Extraction error:", error);
@@ -53,7 +79,88 @@ export async function extractTenderDetails(req, res) {
 }
 
 /**
- * Approve and save extracted tender details to DB
+ * Check extraction job status and get results when ready
+ */
+export async function getExtractionStatus(req, res) {
+  try {
+    if (!isQueueAvailable) {
+      return res.status(503).json({
+        jobId: req.params.jobId,
+        status: "unavailable",
+        message: "Redis queue is unavailable; extraction runs synchronously in fallback mode.",
+      });
+    }
+
+    const { jobId } = req.params;
+
+    if (!jobId) {
+      return res.status(400).json({ message: "jobId is required" });
+    }
+
+    // Get job from queue
+    const job = await extractionQueue.getJob(jobId);
+
+    if (!job) {
+      return res.status(404).json({ message: "Job not found" });
+    }
+
+    const state = await job.getState();
+    const progress = job._progress;
+    const logs = job.logs || [];
+
+    // If job is completed, get the result from database
+    if (state === "completed") {
+      const jobData = job.data;
+      const { data: result, error } = await supabase
+        .from("extraction_results")
+        .select("*")
+        .eq("tender_id", jobData.tenderId)
+        .single();
+
+      if (error || !result) {
+        return res.json({
+          jobId,
+          status: "completed",
+          progress: 100,
+          message: "Job completed but result not found",
+        });
+      }
+
+      return res.json({
+        jobId,
+        status: "completed",
+        progress: 100,
+        extractedDetails: result.extracted_details,
+        extractionId: jobData.tenderId,
+      });
+    }
+
+    // If job failed, return error
+    if (state === "failed") {
+      const failedReason = job.failedReason || "Unknown error";
+      return res.json({
+        jobId,
+        status: "failed",
+        progress: progress || 0,
+        error: failedReason,
+      });
+    }
+
+    // Job is still processing
+    return res.json({
+      jobId,
+      status: "processing",
+      progress: progress || 0,
+      logs: logs.slice(-5), // Return last 5 logs
+    });
+  } catch (error) {
+    console.error("Status check error:", error);
+    return res.status(500).json({ message: error.message || "Status check failed" });
+  }
+}
+
+/**
+ * Approve extracted tender details and save criteria
  */
 export async function approveTenderDetails(req, res) {
   try {
@@ -99,7 +206,7 @@ export async function approveTenderDetails(req, res) {
 }
 
 /**
- * Extract details from an uploaded tender PDF before the tender is created.
+ * Extract details from an uploaded tender PDF before the tender is created (async).
  */
 export async function extractUploadedTenderDetails(req, res) {
   try {
@@ -107,12 +214,52 @@ export async function extractUploadedTenderDetails(req, res) {
       return res.status(400).json({ message: "tender file is required" });
     }
 
-    const pythonPath = path.join(__dirname, "../..", "ai/python/tender_parser.py");
-    const extractedDetails = await runPythonExtraction(pythonPath, req.file.path);
+    // Create a temporary tender ID for tracking this extraction
+    const tempTenderId = `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+    if (!isQueueAvailable) {
+      const pythonPath = path.join(process.cwd(), "../ai/python/tender_parser.py");
+      const extractedDetails = await runPythonExtraction(pythonPath, req.file.path, 0);
+
+      if (req.file?.path && fs.existsSync(req.file.path)) {
+        try {
+          fs.unlinkSync(req.file.path);
+        } catch (err) {
+          console.error("Failed to clean up temp file:", err);
+        }
+      }
+
+      return res.json({
+        message: "Extraction completed",
+        jobId: null,
+        extractionId: tempTenderId,
+        status: "completed",
+        file: {
+          originalName: req.file.originalname,
+          filename: req.file.filename,
+        },
+        extractedDetails,
+      });
+    }
+
+    // Queue extraction job
+    const job = await extractionQueue.add(
+      {
+        tenderId: tempTenderId,
+        filePath: req.file.path,
+        filename: req.file.originalname,
+        isTempFile: true,
+      },
+      {
+        jobId: `extraction-${tempTenderId}`,
+      }
+    );
 
     return res.json({
-      extractedDetails,
-      status: "preview",
+      message: "Extraction started",
+      jobId: job.id,
+      extractionId: tempTenderId,
+      status: "processing",
       file: {
         originalName: req.file.originalname,
         filename: req.file.filename,
@@ -120,62 +267,16 @@ export async function extractUploadedTenderDetails(req, res) {
     });
   } catch (error) {
     console.error("Pre-create extraction error:", error);
-    return res.status(500).json({ message: error.message || "Extraction failed" });
-  } finally {
+    // Clean up temp file on error
     if (req.file?.path && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
+      try {
+        fs.unlinkSync(req.file.path);
+      } catch (err) {
+        console.error("Failed to clean up temp file:", err);
+      }
     }
+    return res.status(500).json({ message: error.message || "Extraction failed" });
   }
 }
 
-/**
- * Helper: Run Python extraction script and return result
- */
-function runPythonExtraction(pythonScript, filePath) {
-  return new Promise((resolve, reject) => {
-    const pythonCandidates = [
-      path.join(__dirname, "../../.venv/bin/python"),
-      path.join(__dirname, "../../ai/.venv/bin/python"),
-      process.env.PYTHON_CMD,
-      "python3",
-    ].filter(Boolean);
-
-    const pythonExecutable = pythonCandidates.find((candidate) => {
-      if (candidate === "python3") {
-        return true;
-      }
-
-      return fs.existsSync(candidate);
-    });
-
-    const python = spawn(pythonExecutable, [pythonScript, filePath]);
-
-    let stdout = "";
-    let stderr = "";
-
-    python.stdout.on("data", (data) => {
-      stdout += data.toString();
-    });
-
-    python.stderr.on("data", (data) => {
-      stderr += data.toString();
-    });
-
-    python.on("close", (code) => {
-      if (code !== 0) {
-        return reject(new Error(`Python script failed: ${stderr}`));
-      }
-
-      try {
-        const result = JSON.parse(stdout);
-        resolve(result);
-      } catch (parseError) {
-        reject(new Error(`Failed to parse extraction result: ${parseError.message}`));
-      }
-    });
-
-    python.on("error", (error) => {
-      reject(new Error(`Failed to execute Python script: ${error.message}`));
-    });
-  });
-}
+// Python extraction logic moved to workers/extractionWorker.js

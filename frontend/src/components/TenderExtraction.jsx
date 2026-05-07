@@ -1,8 +1,9 @@
 import { useState } from "react";
 import api from "../api/axios";
+import TenderDetailsPanel from "./TenderDetailsPanel";
+import { buildTenderSections } from "../lib/tenderDisplay";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
-import { Textarea } from "./ui/textarea";
 
 export default function TenderExtraction({ tenderId, onApproved }) {
   const [extraction, setExtraction] = useState(null);
@@ -10,7 +11,7 @@ export default function TenderExtraction({ tenderId, onApproved }) {
   const [approving, setApproving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [criteria, setCriteria] = useState("");
+  const [criteria, setCriteria] = useState(null);
 
   const handleExtract = async () => {
     setError("");
@@ -21,20 +22,14 @@ export default function TenderExtraction({ tenderId, onApproved }) {
       const { data } = await api.post(`/api/extractions/${tenderId}/extract`);
       setExtraction(data);
       
-      // Pre-populate criteria field with extracted data
-      setCriteria(
-        JSON.stringify(
-          {
-            eligibility: data.extractedDetails.eligibility_requirements || [],
-            evaluation: data.extractedDetails.evaluation_criteria || [],
-            required_documents: data.extractedDetails.required_documents || [],
-            deadline: data.extractedDetails.deadline || null,
-            budget: data.extractedDetails.budget || null,
-          },
-          null,
-          2
-        )
-      );
+      setCriteria({
+        eligibility_requirements: data.extractedDetails?.eligibility_requirements || [],
+        evaluation_criteria: data.extractedDetails?.evaluation_criteria || [],
+        required_documents: data.extractedDetails?.required_documents || [],
+        deadline: data.extractedDetails?.deadline || null,
+        budget: data.extractedDetails?.budget || null,
+        contact_info: data.extractedDetails?.contact_info || null,
+      });
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Extraction failed");
     } finally {
@@ -43,8 +38,8 @@ export default function TenderExtraction({ tenderId, onApproved }) {
   };
 
   const handleApprove = async () => {
-    if (!criteria.trim()) {
-      setError("Please enter criteria details");
+    if (!criteria) {
+      setError("No extracted criteria available to approve.");
       return;
     }
 
@@ -53,22 +48,13 @@ export default function TenderExtraction({ tenderId, onApproved }) {
     setApproving(true);
 
     try {
-      let parsedCriteria;
-      try {
-        parsedCriteria = JSON.parse(criteria);
-      } catch {
-        setError("Criteria must be valid JSON");
-        setApproving(false);
-        return;
-      }
-
       await api.post(`/api/extractions/${tenderId}/approve`, {
-        criteria: parsedCriteria,
+        criteria,
       });
 
       setSuccess("Tender details approved and saved!");
       setExtraction(null);
-      setCriteria("");
+      setCriteria(null);
 
       if (onApproved) {
         onApproved();
@@ -97,74 +83,23 @@ export default function TenderExtraction({ tenderId, onApproved }) {
           <Card>
             <CardHeader>
               <CardTitle>Extracted Details Preview</CardTitle>
-              <CardDescription>Review the details extracted from the tender document</CardDescription>
+              <CardDescription>Review the structured tender details before approval.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              {extraction.extractedDetails.title && (
-                <div>
-                  <label className="text-sm font-semibold text-slate-700">Title</label>
-                  <p className="text-sm text-slate-600">{extraction.extractedDetails.title}</p>
-                </div>
-              )}
-
-              {extraction.extractedDetails.description && (
-                <div>
-                  <label className="text-sm font-semibold text-slate-700">Description</label>
-                  <p className="text-sm text-slate-600">{extraction.extractedDetails.description}</p>
-                </div>
-              )}
-
-              {extraction.extractedDetails.deadline && (
-                <div>
-                  <label className="text-sm font-semibold text-slate-700">Deadline</label>
-                  <p className="text-sm text-slate-600">{extraction.extractedDetails.deadline}</p>
-                </div>
-              )}
-
-              {extraction.extractedDetails.budget && (
-                <div>
-                  <label className="text-sm font-semibold text-slate-700">Budget</label>
-                  <p className="text-sm text-slate-600">{extraction.extractedDetails.budget}</p>
-                </div>
-              )}
-
-              {extraction.extractedDetails.eligibility_requirements && extraction.extractedDetails.eligibility_requirements.length > 0 && (
-                <div>
-                  <label className="text-sm font-semibold text-slate-700">Eligibility Requirements</label>
-                  <ul className="text-sm text-slate-600 list-disc list-inside space-y-1">
-                    {extraction.extractedDetails.eligibility_requirements.map((req, i) => (
-                      <li key={i}>{req}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {extraction.extractedDetails.evaluation_criteria && extraction.extractedDetails.evaluation_criteria.length > 0 && (
-                <div>
-                  <label className="text-sm font-semibold text-slate-700">Evaluation Criteria</label>
-                  <ul className="text-sm text-slate-600 list-disc list-inside space-y-1">
-                    {extraction.extractedDetails.evaluation_criteria.map((crit, i) => (
-                      <li key={i}>{crit}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+            <CardContent>
+              <TenderDetailsPanel sections={buildTenderSections(extraction.extractedDetails)} />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle>Review & Finalize Criteria</CardTitle>
-              <CardDescription>Edit the criteria JSON as needed before approval</CardDescription>
+              <CardTitle>Review & finalize</CardTitle>
+              <CardDescription>The extracted structure will be saved as the tender criteria.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <Textarea
-                value={criteria}
-                onChange={(e) => setCriteria(e.target.value)}
-                rows={10}
-                placeholder="Enter criteria as JSON"
-                className="font-mono text-xs"
-              />
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                <p className="font-medium text-slate-900">Ready for approval</p>
+                <p className="mt-1 leading-6">Approve the extracted tender details to save them in a structured format for bidders and admin review.</p>
+              </div>
 
               {error && <p className="text-sm font-medium text-rose-600">{error}</p>}
               {success && <p className="text-sm font-medium text-emerald-600">{success}</p>}
@@ -180,7 +115,7 @@ export default function TenderExtraction({ tenderId, onApproved }) {
                 <Button
                   onClick={() => {
                     setExtraction(null);
-                    setCriteria("");
+                    setCriteria(null);
                   }}
                   variant="secondary"
                   className="flex-1"

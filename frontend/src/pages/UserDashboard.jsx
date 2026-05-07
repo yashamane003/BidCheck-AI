@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import api from "../api/axios";
 import DashboardLayout from "../components/layout/DashboardLayout";
+import StatusBadge from "../components/StatusBadge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
+import { parseTenderCriteria } from "../lib/tenderPresentation";
+import { buildTenderHighlights, formatDisplayValue } from "../lib/tenderDisplay";
 
 export default function UserDashboard() {
   const navigate = useNavigate();
@@ -89,14 +92,27 @@ export default function UserDashboard() {
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {tenders.map((tender) => (
-              <Card key={tender.id} className="flex h-full flex-col justify-between">
-                <CardHeader>
-                  <CardTitle>{tender.title}</CardTitle>
-                  <CardDescription>{tender.description || "No description provided."}</CardDescription>
+              <Card key={tender.id} className="flex h-full flex-col justify-between border-slate-200 bg-white shadow-sm min-h-[220px]">
+                <CardHeader className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                      <CardTitle className="text-lg leading-tight text-slate-900 line-clamp-2">{tender.title}</CardTitle>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                      Open
+                    </span>
+                  </div>
+                    <CardDescription className="line-clamp-3">{tender.description || "No description provided."}</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  <Button onClick={() => navigate(`/upload/${tender.id}`)} type="button">
-                    Apply
+                <CardContent className="space-y-4">
+                  <div className="grid gap-2 text-sm text-slate-600">
+                    {buildTenderHighlights(parseTenderCriteria(tender.criteria_json) || tender).slice(0, 3).map((item) => (
+                      <div key={item.label} className="flex items-start justify-between gap-4 rounded-2xl bg-slate-50 px-3 py-2">
+                        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{item.label}</span>
+                        <span className="max-w-[60%] text-right text-sm font-medium leading-6 text-slate-900">{formatDisplayValue(item.value)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <Button onClick={() => navigate(`/upload/${tender.id}`)} type="button" className="w-full sm:w-auto">
+                    Review and apply
                   </Button>
                 </CardContent>
               </Card>
@@ -129,7 +145,9 @@ export default function UserDashboard() {
                       <tr key={submission.id} className="align-top">
                         <td className="px-5 py-4 font-medium text-slate-900">{submission.tender_title || `Tender #${submission.tender_id}`}</td>
                         <td className="px-5 py-4">{new Date(submission.submitted_at).toLocaleString()}</td>
-                        <td>{submission.final_status}</td>
+                        <td className="px-5 py-4">
+                          <StatusBadge status={submission.final_status} />
+                        </td>
                         <td className="px-5 py-4">
                           <Button onClick={() => navigate(`/upload/${submission.tender_id}`)} type="button" variant="secondary">
                             View
